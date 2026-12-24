@@ -287,7 +287,7 @@ The test programs `glyphtest.c` (letters), `gputest.c` (3D) and `blendtest.c` (l
 
 ## Known problems
 
-- **Very rarely, a letter lacks a few pixels:** 2 in 62 million in the last test. Drawing it again is correct. We don't know the cause. Turning off tile-based drawing (`AMD_DEBUG=nodpbb`), colour compression (`AMD_DEBUG=nodcc`) or "dual quad" drawing for the X server didn't help. With `nodpbb`, each of the 6 missing pixels was on the line where a letter's two triangles meet.
+- **Very rarely, a letter lacks a few pixels:** 3 in 48 million in the last test. Drawing it again is correct. We don't know the cause. Turning off tile-based drawing (`AMD_DEBUG=nodpbb`), colour compression (`AMD_DEBUG=nodcc`), "dual quad" drawing, sample mask tracking or the SX blend optimizations for the X server didn't help. The last three have no option, so we patched Mesa for the test. With `nodpbb`, each of the 6 missing pixels was on the line where a letter's two triangles meet.
 - **A second fault that loses small blocks of pixels** shows up in `blendtest`, when several copies run at once: 27 bad frames in eight 4-minute runs. With either `nodpbb` or `nodcc` there were none in four runs each. We haven't tested whether it affects normal use, and neither option is set.
 - **X without 3D** (NetBSD's own X server and Mesa) crashes when it exits or resets. Start it with `-noreset`.
 - **The touchpad fix** `touchpad-switches.diff` isn't in the `rtwbe` branch, only in the graphics repository.
