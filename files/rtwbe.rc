@@ -1,0 +1,58 @@
+#!/bin/sh
+#
+# Load the driver for the Realtek RTL8922AE, unless the system went down
+# uncleanly twice in a row with it.  Then: rm /var/db/rtwbe.*
+#
+# PROVIDE: rtwbe
+# REQUIRE: mountcritlocal
+# BEFORE:  network wpa_supplicant dhcpcd
+# KEYWORD: shutdown
+
+$_rc_subr_loaded . /etc/rc.subr
+
+name="rtwbe"
+rcvar=$name
+start_cmd="rtwbe_start"
+stop_cmd="rtwbe_stop"
+running=/var/db/rtwbe.running
+crashes=/var/db/rtwbe.crashes
+
+# reboot(8) and halt(8) don't run our stop command, but they are logged.
+shutdowns()
+{
+	last shutdown 2>/dev/null | grep -c '^shutdown'
+}
+
+rtwbe_start()
+{
+	modstat -n if_rtwbe 2>/dev/null | grep -q if_rtwbe && return 0
+	n=0
+	[ -f $crashes ] && n=$(cat $crashes)
+	if [ -f $running ]; then
+		if [ "$(cat $running)" = "$(shutdowns)" ]; then
+			n=$((n + 1))
+			echo $n > $crashes
+		else
+			n=0
+			rm -f $crashes
+		fi
+		rm -f $running
+	fi
+	if [ $n -ge 2 ]; then
+		warn "not loading if_rtwbe after $n crashes; rm $crashes to retry"
+		return 0
+	fi
+	echo "Loading the Wi-Fi driver."
+	shutdowns > $running
+	sync
+	modload if_rtwbe
+}
+
+rtwbe_stop()
+{
+	rm -f $running $crashes
+}
+
+load_rc_config $name
+: ${rtwbe:=NO}
+run_rc_command "$1"
