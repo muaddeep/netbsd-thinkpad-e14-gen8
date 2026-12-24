@@ -1,6 +1,6 @@
 # NetBSD on a ThinkPad E14 Gen 8 (AMD)
 
-How we got NetBSD 11.1 running on a Lenovo ThinkPad E14 Gen 8 (21Y2, Ryzen AI 5 330, Radeon 820M) with graphics, Wi-Fi, touchpad and sound. NetBSD 11 has no working driver for several parts of this laptop.
+How we got NetBSD 11.1 running on a Lenovo ThinkPad E14 Gen 8 (21Y2, Ryzen AI 5 330, Radeon 820M) with graphics, video decoding, Wi-Fi, touchpad and sound. NetBSD 11 has no working driver for several parts of this laptop.
 
 | Document | About |
 |---|---|

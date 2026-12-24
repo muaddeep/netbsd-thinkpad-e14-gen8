@@ -41,7 +41,7 @@ Lenovo ThinkPad E14 Gen 8, machine type 21Y2, BIOS R37ET26W (1.09), Secure Boot 
 | Wi-Fi | works up to 802.11n, WPA2, 2.4 and 5 GHz |
 | Ethernet | works without changes |
 | Sound | works, after choosing the right output |
-| Video decoding on the GPU | doesn't work, videos are decoded by the processor |
+| Video decoding on the GPU | works for H.264, H.265, VP9 and AV1, in Firefox too after [one setting](#9-video-decoding) |
 | Suspend | doesn't work: the laptop has only "modern standby", which NetBSD doesn't support |
 | Wi-Fi faster than 802.11n | not supported by the driver |
 | External monitors, built-in microphone | not tested |
@@ -106,6 +106,16 @@ Bugs that showed up in use:
 **Brightness:** the driver now uses the panel's limits from the firmware. The brightness keys work through `brightness-keys.diff`. The level can be set in percent with `sysctl -w hw.amdgpu0.brightness=50`.
 
 **X:** NetBSD's own Mesa is too old for this GPU. Mesa 26.3.2 goes into `/usr/pkg/mesa26`, and the system's own files in `/usr/X11R7` stay as they are. X uses the standard `modesetting` driver.
+
+**Video decoding:** the kernel driver needed no changes. Mesa has to be built with its VA-API part, which `mesa-build-user.sh` now does. Firefox decodes video on the GPU only in a separate process, which is off by default on NetBSD.
+
+Processor time for a 4K, 60 fps, H.265 clip:
+
+| Program | Without the GPU | With the GPU |
+|---|---|---|
+| `ffmpeg`, decoding 6 s of video | 11.2 s | 0.3 s |
+| `mpv`, playing 6 s of video | 15.9 s | 0.9 s |
+| Firefox, 10 s of playing | 13 s | 0.6 s |
 
 ### Wi-Fi
 
@@ -234,7 +244,7 @@ To prefer the cable when both are connected, add `interface rtwbe0` and `metric 
 > [!WARNING]
 > Don't run `userland/install.sh` from the graphics repository. It belongs to the original project, and replaces `/boot.cfg`, `xorg.conf` and the system's Mesa links.
 
-Use `userland/mesa-build-user.sh`. It needs meson, ninja, llvm, bison, python and mako from pkgin, `sudo` without a password, and the Mesa 26.3.2 and libdrm 2.4.134 source archives. The directories are written at the top of the script, so read it first.
+Use `userland/mesa-build-user.sh`. It needs meson, ninja, llvm, bison, python, mako and libva from pkgin, `sudo` without a password, and the Mesa 26.3.2 and libdrm 2.4.134 source archives. The directories are written at the top of the script, so read it first.
 
 Then:
 
@@ -245,9 +255,19 @@ Then:
 |---|---|
 | `Xservers.ws` | `:0 local /usr/pkg/mesa26/bin/Xserver3d :0 -noretro vt05` |
 | `xdm-config` | add `DisplayManager._0.terminateServer: true` |
-| `Xsession` | add near the top: `export LD_LIBRARY_PATH=/usr/pkg/mesa26/compat:/usr/pkg/mesa26/lib` |
+| `Xsession` | add near the top: `export LD_LIBRARY_PATH=/usr/pkg/mesa26/compat:/usr/pkg/mesa26/lib` and `export LIBVA_DRIVERS_PATH=/usr/pkg/mesa26/lib/dri` |
 
 Your user needs access to `/dev/dri/*`. Here that's the group `wheel`.
+
+### 9. Video decoding
+
+Programs find the video driver through `LIBVA_DRIVERS_PATH`, which `startx3d` and the `Xsession` change above set. Then:
+
+- **Firefox** (tested with 140 ESR): set `media.rdd-process.enabled` to `true` in `about:config`, and restart it.
+- **mpv:** `mpv --hwdec=vaapi film.mkv`
+- **ffmpeg** (tested with `ffmpeg7`): `-hwaccel vaapi -hwaccel_device /dev/dri/renderD128`
+
+Mesa prints `os_same_file_description couldn't determine if two DRM fds reference the same file description`. We saw no harm from it.
 
 ## Tests
 
@@ -257,12 +277,18 @@ Your user needs access to `/dev/dri/*`. Here that's the group `wheel`.
 | Graphics, 5 hours of load and idle | no hang, 7,852 3D test runs all correct, 78 °C at most. Found the GPU ID bug |
 | Graphics with all fixes, 30 minutes of load | no hang, no GPU errors, 1,746 3D test runs all correct |
 | Opening the GPU 140,000 times | no failure |
+| Video decoding, one clip per format | every frame the same as from the software decoder |
+| Video decoding, 4 clips at once with 3D, 30 seconds | 238 clips decoded, all correct |
+| Video in Firefox | the four formats play on the GPU with short test clips. YouTube plays, and its low processor use suggests the GPU too |
 
-The test programs `glyphtest.c` (letters) and `gputest.c` (3D) are in `userland` in the graphics repository.
+Long video playback hasn't been tested.
+
+The test programs `glyphtest.c` (letters), `gputest.c` (3D) and `blendtest.c` (lost pixels, without X) are in `userland` in the graphics repository.
 
 ## Known problems
 
-- **Very rarely, a letter lacks a few pixels:** 2 in 62 million in the last test. Drawing it again is correct. All 18 missing pixels we saw should have been solid. We don't know the cause.
+- **Very rarely, a letter lacks a few pixels:** 2 in 62 million in the last test. Drawing it again is correct. We don't know the cause. Turning off tile-based drawing (`AMD_DEBUG=nodpbb`), colour compression (`AMD_DEBUG=nodcc`) or "dual quad" drawing for the X server didn't help. With `nodpbb`, each of the 6 missing pixels was on the line where a letter's two triangles meet.
+- **A second fault that loses small blocks of pixels** shows up in `blendtest`, when several copies run at once: 27 bad frames in eight 4-minute runs. With either `nodpbb` or `nodcc` there were none in four runs each. We haven't tested whether it affects normal use, and neither option is set.
 - **X without 3D** (NetBSD's own X server and Mesa) crashes when it exits or resets. Start it with `-noreset`.
 - **The touchpad fix** `touchpad-switches.diff` isn't in the `rtwbe` branch, only in the graphics repository.
 - **No suspend**, so shut the laptop down instead of closing the lid.
